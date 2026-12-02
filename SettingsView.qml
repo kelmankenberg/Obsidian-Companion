@@ -19,6 +19,7 @@ Item {
   property string captureFolder: "Inbox"
   property string captureFormat: "bullet"
   property string captureTarget: "inbox"
+  property string todoFile: ""
   property bool dailyOverride: false
   property string dailyFolder: ""
   property string dailyFormat: "YYYY-MM-DD"
@@ -50,6 +51,7 @@ Item {
     captureFolder = vault.captureFolder || "Inbox"
     captureFormat = vault.captureFormat || "bullet"
     captureTarget = vault.captureTarget || "inbox"
+    todoFile = vault.todoFile || ""
     dailyOverride = vault.dailyOverride === true
     dailyFolder = vault.dailyFolder || ""
     dailyFormat = vault.dailyFormat || "YYYY-MM-DD"
@@ -70,6 +72,10 @@ Item {
   }
 
   function save() {
+    if (panel.todoDirty && todoFile !== (panel.vaultSettings.todoFile || "")) {
+      panel.errorMessage = "Save or reload the unsaved to-do draft before choosing another note."
+      return
+    }
     if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(reminderTime)) {
       panel.errorMessage = "Enter the reminder time as HH:MM (for example 09:00)."
       return
@@ -86,6 +92,7 @@ Item {
         captureFolder: captureFolder,
         captureFormat: captureFormat,
         captureTarget: captureTarget,
+        todoFile: todoFile,
         dailyOverride: dailyOverride,
         dailyFolder: dailyFolder,
         dailyFormat: dailyFormat,
@@ -430,6 +437,27 @@ Item {
       visible: settings.category === "tasks"
       width: body.width
       spacing: Style.space(10)
+      PanelSectionHeader { text: "To-do note"; fontFamily: settings.fontFamily }
+      RowLayout {
+        width: body.width
+        LabeledField {
+          Layout.fillWidth: true
+          label: "Markdown file in this vault"
+          value: settings.todoFile
+          placeholder: "e.g. Tasks/To-do.md"
+          onEdited: function(value) { settings.todoFile = value }
+        }
+        Button {
+          text: "Browse…"
+          tooltipText: "Choose an existing Markdown note in this vault"
+          enabled: !!settings.panel.selectedVault && !settings.panel.busy
+          onClicked: settings.panel.openTodoPicker()
+        }
+      }
+      Hint {
+        width: body.width
+        text: "Choose an existing note for the To-do tab. Leave blank to disable it for this vault."
+      }
       PanelSectionHeader { text: "Search and tasks"; fontFamily: settings.fontFamily }
       Caption { text: "Excluded folders" }
       ChipSearchField {
@@ -508,7 +536,8 @@ Item {
           { value: "search", label: "Search" },
           { value: "recent", label: "Recent" },
           { value: "pinned", label: "Pinned" },
-          { value: "tasks", label: "Tasks" }
+          { value: "tasks", label: "Tasks" },
+          { value: "todo", label: "To-do" }
         ]
         bound: settings.defaultTab
         onPicked: function(value) { settings.defaultTab = value }

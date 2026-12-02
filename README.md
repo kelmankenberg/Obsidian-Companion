@@ -2,7 +2,7 @@
 
 An Omarchy bar widget for everyday Obsidian vault access: search, recent and
 pinned notes, daily notes, quick capture, note creation, open tasks, and an
-an explicit AI prompt you can copy into your preferred agent.
+explicit AI prompt you can copy into your preferred agent.
 
 The plugin is an independent community project and is not affiliated with
 Obsidian or Omarchy.
@@ -26,6 +26,8 @@ Obsidian or Omarchy.
   same removable term chips as Search) and by due-date category, sort by due
   date (ascending or descending; undated tasks last), and open their notes in
   Obsidian to mark them done.
+- Choose a per-vault Markdown note for a dedicated **To-do** tab, with a
+  preview, task checkboxes, quick add, and a Markdown editor.
 - Choose optional daily task summaries or alerts for due/overdue Obsidian
   Tasks items, with a configurable local time.
 - Show an activity count on the bar icon for due tasks, changed notes, and a
@@ -49,6 +51,22 @@ service and privacy terms.
 omarchy plugin add https://github.com/kelmankenberg/Obsidian-Companion.git --enable
 ```
 
+For the To-do tab, also install the bundled desktop Obsidian community plugin
+in **each vault** you want to use. From the installed plugin directory (or a
+checkout of this repository), run:
+
+```sh
+cd ~/.config/omarchy/plugins/kel.obsidian-companion
+mkdir -p "/path/to/vault/.obsidian/plugins/obsidian-companion-bridge"
+cp obsidian-bridge/plugin/main.js obsidian-bridge/plugin/manifest.json "/path/to/vault/.obsidian/plugins/obsidian-companion-bridge/"
+```
+
+Replace `/path/to/vault` with your vault path. In Obsidian, enable community
+plugins if needed, then enable **Obsidian Companion Bridge** for that vault.
+Only enable community plugins you trust: they run with your user permissions.
+Keep Obsidian open with that vault and bridge enabled while using To-do. Other
+Companion features do not require the bridge.
+
 The widget defaults to the right side of the bar. Move it from **Settings →
 Panel → Bar position**, or with Omarchy's standard bar command:
 
@@ -66,7 +84,9 @@ rm -rf ~/.local/state/obsidian-companion   # optional: pinned notes, recent hist
 ```
 
 Removing the plugin never touches your vaults. Notes and tasks you created or
-captured stay in Obsidian.
+captured stay in Obsidian. To remove the bridge separately, disable it in
+Obsidian and delete `.obsidian/plugins/obsidian-companion-bridge/` from each
+vault where you installed it; this does not remove the To-do note.
 
 ## Keyboard navigation
 
@@ -78,7 +98,7 @@ system, for example:
 o.bind("SUPER + ALT + O", "Obsidian Companion", { panel = "kel.obsidian-companion" })
 ```
 
-Use Ctrl+1 through Ctrl+4 to switch between Search, Recent, Pinned, and Tasks.
+Use Ctrl+1 through Ctrl+5 to switch between Search, Recent, Pinned, Tasks, and To-do.
 In Search or Tasks, type to filter and press Down to select a result. Use
 Up/Down to move, Enter to open the selected note, and Up on the first result
 to return to the filter. Enter in a filter still adds a term chip. Recent and
@@ -130,18 +150,41 @@ with missing or invalid `📅 YYYY-MM-DD` dates. The all-dates view remains the
 default, and changing vaults resets the date filter. Use **Open task** to open
 its note and mark it complete in Obsidian; Companion does not edit task status.
 
+In **Settings → Tasks & search**, browse for an existing Markdown file in the
+current vault and save the setting. The **To-do** tab previews that note and
+lets you check or uncheck Markdown tasks. The **Edit** button changes the full
+Markdown; the quick-add field appends a task. These actions update the draft;
+use **Save** explicitly.
+Drafts survive tab switches and closing the panel but are lost when the shell
+restarts. Reload asks for confirmation before discarding a draft. The preview
+supports level 1–6 `#` headings, task and bullet lines, bold, italics, and code; links, images,
+and Obsidian-specific syntax are shown as text and do not load remote content.
+The editor accepts UTF-8 notes up to 32 KiB and may normalize line endings.
+
+Reads and saves go through the bundled bridge, not direct Companion file writes.
+The bridge uses Obsidian's `Vault.process` for saves, checks the note revision
+inside that operation, and rejects reads or saves when an open Obsidian editor
+has unsaved changes. Copy your draft before reloading after a conflict. If the
+connection fails during a save, the outcome may be unknown: copy your draft and
+check the note in Obsidian before reloading. There is no direct-write fallback.
+Obsidian's coordination does not guarantee protection against simultaneous
+writes by independent sync tools or other external programs; avoid editing or
+syncing the same note concurrently.
+
 **Recent** combines Obsidian's own history (`.obsidian/workspace.json`
 `lastOpenFiles`) with notes opened from Companion. **Pinned** notes are saved
 per vault. Companion's state lives in
 `~/.local/state/obsidian-companion/state.json`.
 The state directory is owner-only (`0700`) and its files are owner-readable
 and writable (`0600`); existing state permissions are repaired when loaded.
-Note titles and previews are displayed as plain text, never rendered as HTML.
+Note titles and ordinary note previews are displayed as plain text. The To-do
+preview renders a limited Markdown subset after escaping note content.
 
-Search, capture, and vault operations are local; no
-search index, background service, or plugin-initiated network request is
-created. When you paste an AI prompt into an agent, that agent may send the
-selected note to its provider.
+Search, capture, and vault operations are local; no search index or
+plugin-initiated network request is created. The Obsidian bridge listens on an
+owner-only Unix socket in the user's private runtime directory while enabled;
+other processes running as the same user can access it. When you paste an AI
+prompt into an agent, that agent may send the selected note to its provider.
 
 Reminder settings are per vault and off by default. Due-date alerts recognize
 the Obsidian Tasks `📅 YYYY-MM-DD` marker; they notify once at the chosen time
@@ -164,6 +207,7 @@ Vault, bar-position, and history actions apply immediately.
   format, and template.
 - **Search and tasks** — folders to exclude (relative to the vault, including
   subfolders).
+- **To-do note** — the existing Markdown file used by the To-do tab for this vault.
 - **Task reminders** — off, daily summary, or due-date alerts, and the time.
 - **Panel & badge** — default tab, bar position, and activity badge triggers.
 - **Recent** — include or hide Obsidian's own recent files, and clear the
@@ -193,18 +237,19 @@ application.
 - Python 3.
 - PyYAML 6 (`omarchy pkg add python-yaml` on Omarchy), for tag filtering.
 - `wl-clipboard` (`wl-copy` for AI prompts and note links, `wl-paste` for pasting).
-- Obsidian, for opening notes through `obsidian://` links.
+- Obsidian, for opening notes through `obsidian://` links, and a running desktop
+  Obsidian with the bundled bridge enabled in each vault for To-do.
 
 Plugins run unsandboxed inside the Omarchy shell with your user permissions.
-This plugin reads Markdown notes under the selected vault and writes only for
-the explicit create, capture, and task-completion actions. Review the source
-before enabling it.
+This plugin reads Markdown notes under the selected vault and writes for
+explicit create and capture actions; To-do saves are performed by the Obsidian
+bridge. Review both plugins' source before enabling them.
 
 Text fields do not read clipboard payloads just because the clipboard changes.
 Use Ctrl+V or Shift+Insert to paste. Explicit pastes run in a separate helper
 with a 16 KiB limit and a two-second timeout; failures appear by the field.
-Multiline clipboard text is flattened to a single line. Native middle-click
-paste is disabled.
+Multiline clipboard text is flattened in single-line fields and preserved in
+the To-do editor. Native middle-click paste is disabled.
 
 ## Development
 
@@ -217,7 +262,7 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_safe_i
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_keyboard_results.qml
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/tst_note_location.qml
 omarchy plugin validate .
-qmllint -I "$OMARCHY_PATH/shell" -I . BarWidget.qml Panel.qml SettingsView.qml ChipSearchField.qml Choice.qml SafeTextEdit.qml SafeTextField.qml ClipboardPaste.qml InputViewport.qml KeyboardResultList.qml SearchActionControls.qml SearchFilterControls.qml TaskDateControls.qml NoteLocationText.qml NotePathToolTip.qml NotePreviewControls.qml AiPromptControls.qml
+qmllint -I "$OMARCHY_PATH/shell" -I . BarWidget.qml Panel.qml SettingsView.qml TodoView.qml ChipSearchField.qml Choice.qml SafeTextEdit.qml SafeTextField.qml ClipboardPaste.qml InputViewport.qml KeyboardResultList.qml SearchActionControls.qml SearchFilterControls.qml TaskDateControls.qml NoteLocationText.qml NotePathToolTip.qml NotePreviewControls.qml AiPromptControls.qml
 ```
 
 The Python suite includes an offscreen Quickshell paste integration test using

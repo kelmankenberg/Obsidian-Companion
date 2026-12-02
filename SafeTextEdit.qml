@@ -12,6 +12,8 @@ TextEdit {
   property int pasteStart: 0
   property int pasteEnd: 0
   property string pasteOriginal: ""
+  property bool multiline: false
+  property int pasteLimit: 16384
 
   textFormat: TextEdit.PlainText
   wrapMode: TextEdit.NoWrap
@@ -55,9 +57,10 @@ TextEdit {
       pasteFailed(pasteError)
       return
     }
-    var value = String(response.text).replace(/[\r\n\u2028\u2029]+/g, " ")
-    if (text.length - (pasteEnd - pasteStart) + value.length > 16384) {
-      pasteError = "Pasting would exceed the 16 KiB field limit."
+    var value = String(response.text)
+    if (!multiline) value = value.replace(/[\r\n\u2028\u2029]+/g, " ")
+    if (text.length - (pasteEnd - pasteStart) + value.length > pasteLimit) {
+      pasteError = "Pasting would exceed the field limit."
       pasteFailed(pasteError)
       return
     }
@@ -73,7 +76,7 @@ TextEdit {
       root.requestPaste()
     } else {
       root.unhandledKey(event)
-      if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+      if (!root.multiline && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter))
         event.accepted = true
     }
   }

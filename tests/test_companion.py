@@ -2,6 +2,8 @@ import datetime as dt
 import builtins
 import json
 import os
+import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -10,6 +12,7 @@ import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
+from bridge_fixture import running_bridge
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import companion
@@ -36,6 +39,124 @@ class CompanionTests(unittest.TestCase):
 
     def run_action(self, action, **values):
         return companion._handle({"action": action, "vault": self.root_argument, **values})
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_uses_bridge_and_rejects_external_conflicts(self):
+        note = self.root / "todo.md"
+        note.write_text("# Tasks\n- [ ] One\n", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"todoFile": "todo.md"})
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}):
+            with self.assertRaisesRegex(companion.CompanionError, "enable Obsidian Companion Bridge"):
+                self.run_action("read_todo", path="todo.md")
+            with running_bridge(self.root, runtime):
+                loaded = self.run_action("read_todo", path="todo.md")
+                self.assertEqual(loaded["text"], "# Tasks\n- [ ] One\n")
+                saved = self.run_action("save_todo", path="todo.md", revision=loaded["revision"],
+                                        text="# Tasks\n- [x] One\n")
+                self.assertEqual(note.read_text(), "# Tasks\n- [x] One\n")
+                note.write_text("External edit\n", encoding="utf-8")
+                with self.assertRaisesRegex(companion.CompanionError, "changed outside"):
+                    self.run_action("save_todo", path="todo.md", revision=saved["revision"],
+                                    text="My unsaved draft")
+                self.assertEqual(note.read_text(), "External edit\n")
+
+    def test_todo_selection_validation_and_size_limit(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("private", encoding="utf-8")
+        (self.root / "link.md").symlink_to(outside)
+        for value in ("../outside.md", "link.md", "missing.md", ".obsidian/private.md"):
+            with self.subTest(value=value), self.assertRaises(companion.CompanionError):
+                self.run_action("save_vault_settings", settings={"todoFile": value})
+        note = self.root / "todo.md"
+        note.write_text("x", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"todoFile": "todo.md"})
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("read_todo", path="../outside.md")
+        other = Path(self.temp.name) / "Other"
+        other.mkdir()
+        response = companion._handle({"action": "select_vault", "vault": str(other)})
+        self.assertEqual(response["vaultSettings"]["todoFile"], "")
+        response = companion._handle({"action": "select_vault", "vault": str(self.root)})
+        self.assertEqual(response["vaultSettings"]["todoFile"], "todo.md")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_save_connection_loss_reports_unknown_outcome(self):
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(self.root, runtime):
+            with patch.object(socket.socket, "recv", side_effect=socket.timeout("timed out")):
+                with self.assertRaisesRegex(companion.CompanionError, "save outcome is unknown"):
+                    companion._todo_bridge(self.root, "save", "todo.md", revision="0" * 64, text="draft")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_checks_size_and_private_socket(self):
+        note = self.root / "todo.md"
+        note.write_text("x", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"todoFile": "todo.md"})
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(self.root, runtime) as endpoint:
+            loaded = self.run_action("read_todo", path="todo.md")
+            with self.assertRaisesRegex(companion.CompanionError, "32 KiB"):
+                self.run_action("save_todo", path="todo.md", revision=loaded["revision"],
+                                text="é" * (companion.MAX_TODO_BYTES // 2 + 1))
+            self.assertEqual(note.read_text(), "x")
+            note.write_bytes(b"x" * (companion.MAX_TODO_BYTES + 1))
+            with self.assertRaisesRegex(companion.CompanionError, "32 KiB"):
+                self.run_action("read_todo", path="todo.md")
+            endpoint.chmod(0o666)
+            with self.assertRaisesRegex(companion.CompanionError, "not private"):
+                self.run_action("read_todo", path="todo.md")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_checks_revision_inside_obsidian_process(self):
+        note = self.root / "todo.md"
+        note.write_text("original", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"todoFile": "todo.md"})
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(
+            self.root, runtime, {"BRIDGE_TEST_CONCURRENT_EDIT": "concurrent"}
+        ):
+            loaded = self.run_action("read_todo", path="todo.md")
+            with self.assertRaisesRegex(companion.CompanionError, "changed outside"):
+                self.run_action("save_todo", path="todo.md", revision=loaded["revision"], text="draft")
+            self.assertEqual(note.read_text(), "concurrent")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_rejects_unsaved_obsidian_editor(self):
+        note = self.root / "todo.md"
+        note.write_text("original", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"todoFile": "todo.md"})
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(
+            self.root, runtime, {"BRIDGE_TEST_UNSAVED_EDITOR": "unsaved in Obsidian"}
+        ):
+            loaded = self.run_action("read_todo", path="todo.md")
+            with self.assertRaisesRegex(companion.CompanionError, "unsaved changes in Obsidian"):
+                self.run_action("save_todo", path="todo.md", revision=loaded["revision"], text="draft")
+            self.assertEqual(note.read_text(), "original")
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_rejects_unsafe_paths(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("private", encoding="utf-8")
+        (self.root / "link.md").symlink_to(outside)
+        (self.root / "todo.md").write_text("safe", encoding="utf-8")
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with running_bridge(self.root, runtime) as endpoint:
+            for value in ("../outside.md", ".obsidian/private.md", "link.md", "/tmp/file.md"):
+                with self.subTest(path=value), socket.socket(socket.AF_UNIX) as client:
+                    client.settimeout(3)
+                    client.connect(str(endpoint))
+                    client.sendall(json.dumps({"action": "read", "path": value}).encode() + b"\n")
+                    response = json.loads(client.recv(4096))
+                    self.assertFalse(response["ok"])
+        self.assertEqual(outside.read_text(), "private")
 
     def test_settings_payload_reads_version_from_installed_manifest(self):
         manifest_dir = Path(self.temp.name) / "plugin"

@@ -27,6 +27,7 @@ Item {
 
     function init() {
       input.text = ""
+      input.multiline = false
       input.readOnly = false
       input.forceActiveFocus()
       input.pasteError = ""
@@ -52,6 +53,14 @@ Item {
       keyClick(Qt.Key_A, Qt.ControlModifier)
       keyClick(Qt.Key_C)
       compare(input.text, "c")
+    }
+
+    function test_multiline_editor_accepts_return() {
+      input.multiline = true
+      keyClick(Qt.Key_A)
+      keyClick(Qt.Key_Return)
+      keyClick(Qt.Key_B)
+      compare(input.text, "a\nb")
     }
 
     function test_bounded_plain_text_paste() {

@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-02
+
+- Add a per-vault To-do tab for previewing and editing a selected Markdown note,
+  with conflict checks before saving.
+- Toggle Markdown tasks directly in the To-do preview; save the resulting draft
+  explicitly.
+- Render To-do preview headings according to their Markdown levels.
+- Add tasks to the To-do draft from a quick-add field.
+- Route To-do reads and saves through a bundled Obsidian bridge with revision
+  and unsaved-editor checks; document setup and external-sync limitations.
 
 ## 0.4.1 - 2026-11-24
 

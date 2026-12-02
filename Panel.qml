@@ -31,6 +31,11 @@ Panel {
   property string previewState: ""
   property string previewText: ""
   property bool previewTruncated: false
+  property string todoDraft: ""
+  property string todoOriginal: ""
+  property string todoRevision: ""
+  property bool todoLoaded: false
+  readonly property bool todoDirty: todoLoaded && todoDraft !== todoOriginal
   property var taskTerms: []
   property string taskSort: "file"
   property string taskDueFilter: "all"
@@ -219,7 +224,7 @@ Panel {
 
   function defaultTab() {
     var tab = uiSettings && uiSettings.defaultTab
-    return ["search", "recent", "pinned", "tasks"].indexOf(tab) >= 0 ? tab : "search"
+    return ["search", "recent", "pinned", "tasks", "todo"].indexOf(tab) >= 0 ? tab : "search"
   }
 
   function applySettings(response) {
@@ -238,6 +243,7 @@ Panel {
   }
 
   function resetVaultData() {
+    clearTodo()
     results = []
     recent = []
     pinned = []
@@ -260,6 +266,25 @@ Panel {
     activityDue = 0
     activityDaily = false
     activityAcknowledgePending = false
+  }
+
+  function clearTodo() {
+    todoDraft = ""
+    todoOriginal = ""
+    todoRevision = ""
+    todoLoaded = false
+  }
+
+  function loadTodo(discardDraft) {
+    if (!selectedVault || !vaultSettings.todoFile) return
+    request("read_todo", { vault: selectedVault, path: vaultSettings.todoFile,
+      discardDraft: discardDraft === true })
+  }
+
+  function saveTodo() {
+    if (!todoLoaded || !todoDirty || busy) return
+    request("save_todo", { vault: selectedVault, path: vaultSettings.todoFile,
+      revision: todoRevision, text: todoDraft })
   }
 
   function scheduleActivity() {
@@ -313,6 +338,11 @@ Panel {
     vaultPicker.open()
   }
 
+  function openTodoPicker() {
+    todoPicker.currentFolder = "file://" + selectedVault.split("/").map(encodeURIComponent).join("/")
+    todoPicker.open()
+  }
+
   function moveBar(section) {
     if (barProcess.running) return
     errorMessage = ""
@@ -348,6 +378,10 @@ Panel {
   }
 
   function request(action, payload) {
+    if (todoDirty && (action === "select_vault" || action === "add_vault" || action === "remove_vault")) {
+      errorMessage = "Save or reload the unsaved to-do draft before changing vaults."
+      return
+    }
     if (busy) {
       queuedAction = action
       queuedPayload = payload || ({})
@@ -364,6 +398,9 @@ Panel {
   }
 
   function handleResponse(action, payload, response) {
+    if ((action === "read_todo" || action === "save_todo")
+        && (payload.vault !== selectedVault || payload.path !== vaultSettings.todoFile)) return
+    if (action === "read_todo" && todoDirty && payload.discardDraft !== true) return
     if (action === "search" && (payload.vault !== selectedVault || payload.query !== query.trim()
         || JSON.stringify(payload.terms || []) !== JSON.stringify(searchTerms)
         || (payload.tag || "") !== searchTag || (payload.folder || "") !== searchFolder)) return
@@ -395,7 +432,9 @@ Panel {
     } else if (action === "save_vault_settings" || action === "save_ui_settings") {
       var previousExclusions = JSON.stringify(vaultSettings.excludedFolders || [])
       var previousChanges = vaultSettings.badgeChanges !== false
+      var previousTodoFile = vaultSettings.todoFile || ""
       applySettings(response)
+      if (previousTodoFile !== (vaultSettings.todoFile || "")) clearTodo()
       if (previousExclusions !== JSON.stringify(vaultSettings.excludedFolders || [])
           || previousChanges !== (vaultSettings.badgeChanges !== false))
         activityBaseline = null
@@ -417,6 +456,16 @@ Panel {
     } else if (action === "tasks") {
       tasks = response.items || []
       if (activeTab === "tasks") showItems(tasks)
+    } else if (action === "read_todo") {
+      todoDraft = String(response.text || "")
+      todoOriginal = todoDraft
+      todoRevision = String(response.revision || "")
+      todoLoaded = true
+    } else if (action === "save_todo") {
+      todoOriginal = payload.text
+      todoRevision = String(response.revision || "")
+      notice = "To-do note saved."
+      scheduleActivity()
     } else if (action === "preview_note") {
       previewText = String(response.text || "")
       previewTruncated = response.truncated === true
@@ -499,7 +548,10 @@ Panel {
 
   function refreshCurrentView() {
     if (!selectedVault) return
-    if (activeTab === "recent") request("recent", { vault: selectedVault })
+    if (activeTab === "todo") {
+      if (!todoDirty && vaultSettings.todoFile) loadTodo()
+    }
+    else if (activeTab === "recent") request("recent", { vault: selectedVault })
     else if (activeTab === "pinned") request("pinned", { vault: selectedVault })
     else if (activeTab === "tasks") request("tasks", {
       vault: selectedVault,
@@ -518,6 +570,10 @@ Panel {
   }
 
   function selectVault(path) {
+    if (todoDirty) {
+      errorMessage = "Save or reload the unsaved to-do draft before switching vaults."
+      return
+    }
     request("select_vault", { vault: path })
   }
 
@@ -626,7 +682,8 @@ Panel {
   }
 
   function showAi() {
-    if (uiSettings.aiEnabled === false || !selectedVault || activeTab === "tasks" || busy) return
+    if (uiSettings.aiEnabled === false || !selectedVault || activeTab === "tasks"
+        || activeTab === "todo" || busy) return
     aiRequested = true
     Qt.callLater(function() {
       if (!root.opened || root.showSettings || !aiSection.controlsVisible) return
@@ -650,7 +707,7 @@ Panel {
     notesList.currentIndex = -1
     showItems(tab === "recent" ? recent
       : (tab === "pinned" ? pinned
-      : (tab === "tasks" ? tasks : results)))
+      : (tab === "tasks" ? tasks : (tab === "todo" ? [] : results))))
     if (opened && !showSettings) {
       Qt.callLater(function() {
         if (!root.opened || root.showSettings || root.activeTab !== tab) return
@@ -746,6 +803,22 @@ Panel {
     }
   }
 
+  FileDialog {
+    id: todoPicker
+    title: "Choose a to-do note"
+    nameFilters: ["Markdown files (*.md *.MD)"]
+    onAccepted: {
+      var url = String(selectedFile)
+      var path = url.indexOf("file://") === 0 ? decodeURIComponent(url.substring(7)) : ""
+      var prefix = root.selectedVault + "/"
+      if (!path || path.indexOf(prefix) !== 0) {
+        root.errorMessage = "Choose a Markdown file inside the selected vault."
+        return
+      }
+      settingsView.todoFile = path.substring(prefix.length)
+    }
+  }
+
   Process {
     id: barProcess
     stdout: StdioCollector {}
@@ -804,6 +877,11 @@ Panel {
         onActivated: root.changeTab("tasks")
       }
       Shortcut {
+        sequence: "Ctrl+5"
+        enabled: root.opened && !root.showSettings && !!root.selectedVault
+        onActivated: root.changeTab("todo")
+      }
+      Shortcut {
         sequence: "Alt+N"
         enabled: root.opened && !root.showSettings && root.activeTab === "search"
           && !!root.selectedVault && !root.busy
@@ -817,19 +895,19 @@ Panel {
       }
       Shortcut {
         sequence: "Alt+A"
-        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks"
+        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks" && root.activeTab !== "todo"
           && !!root.selectedVault && root.uiSettings.aiEnabled !== false && !root.busy
         onActivated: root.showAi()
       }
       Shortcut {
         sequence: "Alt+P"
-        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks"
+        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks" && root.activeTab !== "todo"
           && !!root.selectedPath && !root.busy
         onActivated: root.togglePreview()
       }
       Shortcut {
         sequence: "Alt+L"
-        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks"
+        enabled: root.opened && !root.showSettings && root.activeTab !== "tasks" && root.activeTab !== "todo"
           && !!root.selectedPath && !root.busy
         onActivated: root.copyNoteLink()
       }
@@ -985,6 +1063,7 @@ Panel {
         }
 
         SettingsView {
+          id: settingsView
           visible: root.showSettings
           width: parent.width
           panel: root
@@ -1004,7 +1083,8 @@ Panel {
                 { id: "search", label: "Search", tip: "Search note titles and contents" },
                 { id: "recent", label: "Recent", tip: "Notes recently opened in Obsidian or from Companion" },
                 { id: "pinned", label: "Pinned", tip: "Notes you starred (☆) in this vault" },
-                { id: "tasks", label: "Tasks", tip: "Unchecked - [ ] tasks across the vault" }
+                { id: "tasks", label: "Tasks", tip: "Unchecked - [ ] tasks across the vault" },
+                { id: "todo", label: "To-do", tip: "Preview and edit your chosen to-do note" }
               ]
               delegate: Button {
                 required property var modelData
@@ -1016,6 +1096,22 @@ Panel {
                 onClicked: root.changeTab(modelData.id)
               }
             }
+          }
+
+          TodoView {
+            id: todoView
+            visible: root.activeTab === "todo"
+            width: parent.width
+            path: root.vaultSettings.todoFile || ""
+            draft: root.todoDraft
+            loaded: root.todoLoaded
+            dirty: root.todoDirty
+            busy: root.busy
+            fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
+            onDraftEdited: function(value) { root.todoDraft = value }
+            onSaveRequested: root.saveTodo()
+            onReloadRequested: root.loadTodo(true)
+            onSettingsRequested: { settingsView.category = "tasks"; root.openSettings() }
           }
 
           Text {
@@ -1263,7 +1359,7 @@ Panel {
           NotePreviewControls {
             id: notePreview
             width: parent.width
-            visible: root.activeTab !== "tasks" && !!root.selectedPath
+            visible: root.activeTab !== "tasks" && root.activeTab !== "todo" && !!root.selectedPath
             selectedPath: root.selectedPath
             selectedTitle: root.selectedTitle
             busy: root.busy
@@ -1277,7 +1373,7 @@ Panel {
           }
 
           Text {
-            visible: root.activeTab !== "search" && displayedNotes.count === 0 && !root.busy
+            visible: root.activeTab !== "search" && root.activeTab !== "todo" && displayedNotes.count === 0 && !root.busy
             width: parent.width
             text: root.activeTab === "recent"
               ? "No recent notes found. Open a note in Obsidian or from Companion."
@@ -1419,6 +1515,7 @@ Panel {
             id: aiSection
             width: parent.width
             featureEnabled: root.uiSettings.aiEnabled !== false
+            visible: root.activeTab !== "todo" && featureEnabled && vaultAvailable && activeTab !== "tasks"
             vaultAvailable: !!root.selectedVault
             activeTab: root.activeTab
             requested: root.aiRequested
@@ -1470,6 +1567,10 @@ Panel {
         searchSection: root.searchAction,
         searchFiltersActive: !!(root.searchTag || root.searchFolder),
         taskDueFilter: root.taskDueFilter,
+        todoConfigured: !!root.vaultSettings.todoFile,
+        todoLoaded: root.todoLoaded,
+        todoDirty: root.todoDirty,
+        todoInteractivePreview: todoView.interactivePreview,
         previewVisible: root.previewVisible && root.activeTab !== "tasks",
         previewState: root.previewState,
         aiControlsVisible: aiSection.controlsVisible,

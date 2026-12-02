@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -17,8 +19,9 @@ from pathlib import Path
 from typing import Any
 
 
-MAX_REQUEST_BYTES = 64 * 1024
+MAX_REQUEST_BYTES = 256 * 1024
 MAX_NOTE_BYTES = 512 * 1024
+MAX_TODO_BYTES = 32 * 1024
 MAX_PREVIEW_CHARS = 4_000
 MAX_FILES = 20_000
 MAX_RESULTS = 80
@@ -28,7 +31,7 @@ REMINDER_MODES = {"off", "daily_summary", "due_dates"}
 TASK_SORTS = {"file", "due_asc", "due_desc"}
 TASK_DUE_FILTERS = {"all", "overdue", "today", "upcoming", "undated"}
 MAX_TERMS = 12
-TABS = {"search", "recent", "pinned", "tasks"}
+TABS = {"search", "recent", "pinned", "tasks", "todo"}
 CAPTURE_FORMATS = {"bullet", "task", "timestamp"}
 CAPTURE_TARGETS = {"inbox", "daily"}
 BAR_SECTIONS = ("left", "centerBegin", "center", "centerEnd", "tray", "right")
@@ -670,6 +673,7 @@ def _vault_settings(state: dict[str, Any], root: Path) -> dict[str, Any]:
         "captureFolder": state.get("captureFolder") or "Inbox",
         "captureFormat": "bullet",
         "captureTarget": "inbox",
+        "todoFile": "",
         "dailyOverride": False,
         "dailyFolder": "",
         "dailyFormat": "YYYY-MM-DD",
@@ -716,6 +720,17 @@ def _save_vault_settings(state: dict[str, Any], root: Path, values: Any) -> dict
         if values["captureTarget"] not in CAPTURE_TARGETS:
             raise CompanionError("Choose a valid capture destination.")
         settings["captureTarget"] = values["captureTarget"]
+    if "todoFile" in values:
+        value = values["todoFile"]
+        if not isinstance(value, str) or "\0" in value or len(value) > 4096:
+            raise CompanionError("Choose a Markdown file inside the selected vault.")
+        if value:
+            relative = _relative_path(root, value)
+            if relative.suffix.lower() != ".md" or not (root / relative).is_file():
+                raise CompanionError("Choose an existing Markdown file inside the selected vault.")
+            settings["todoFile"] = relative.as_posix()
+        else:
+            settings["todoFile"] = ""
     if "dailyOverride" in values:
         settings["dailyOverride"] = values["dailyOverride"] is True
     if "dailyFolder" in values:
@@ -776,6 +791,65 @@ def _activity(root: Path, settings: dict[str, Any]) -> dict[str, Any]:
                 due += 1
     daily = settings["badgeDaily"] and not _daily_file(root, False, settings).is_file()
     return {"ok": True, "files": files, "due": due, "daily": daily}
+
+
+def _todo_bridge(root: Path, action: str, relative: str, **values: Any) -> dict[str, Any]:
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if not runtime or not Path(runtime).is_absolute():
+        raise CompanionError("XDG_RUNTIME_DIR is unavailable; the Obsidian bridge cannot connect.")
+    directory = Path(runtime) / "obsidian-companion"
+    name = hashlib.sha256(os.fsencode(str(root.resolve()))).hexdigest()[:24] + ".sock"
+    endpoint = directory / name
+    save_started = False
+    try:
+        for folder in (Path(runtime), directory):
+            info = folder.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise CompanionError("The Obsidian bridge directory is not private.")
+        info = endpoint.lstat()
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise CompanionError("The Obsidian bridge socket is not private.")
+        request = json.dumps(
+            {"action": action, "path": relative, **values}, ensure_ascii=False
+        ).encode("utf-8") + b"\n"
+        if len(request) > MAX_REQUEST_BYTES:
+            raise CompanionError("The to-do request is too large.")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(8)
+            client.connect(str(endpoint))
+            save_started = action == "save"
+            client.sendall(request)
+            chunks = bytearray()
+            while b"\n" not in chunks:
+                chunk = client.recv(min(65536, MAX_REQUEST_BYTES + 1 - len(chunks)))
+                if not chunk:
+                    raise ConnectionError("The Obsidian bridge closed without a response.")
+                chunks.extend(chunk)
+                if len(chunks) > MAX_REQUEST_BYTES:
+                    raise CompanionError("The Obsidian bridge response is too large.")
+        response = json.loads(bytes(chunks).split(b"\n", 1)[0].decode("utf-8"))
+    except FileNotFoundError as error:
+        raise CompanionError(
+            "Open Obsidian and enable Obsidian Companion Bridge in this vault."
+        ) from error
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        if save_started:
+            raise CompanionError(
+                "The save outcome is unknown: the Obsidian bridge did not respond. "
+                "Copy your draft, then check the note in Obsidian before reloading."
+            ) from error
+        raise CompanionError(f"Could not connect to the Obsidian bridge: {error}") from error
+    if not isinstance(response, dict) or response.get("ok") is not True:
+        message = response.get("error") if isinstance(response, dict) else None
+        raise CompanionError(str(message)[:360] if message else "The Obsidian bridge request failed.")
+    revision = response.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{64}", revision):
+        raise CompanionError("The Obsidian bridge returned an invalid revision.")
+    if action == "read":
+        text = response.get("text")
+        if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_TODO_BYTES:
+            raise CompanionError("The Obsidian bridge returned invalid or oversized note text.")
+    return response
 
 
 def _ui_settings(state: dict[str, Any]) -> dict[str, Any]:
@@ -1001,6 +1075,16 @@ def _handle(request: dict[str, Any]) -> dict[str, Any]:
 
     if action == "activity":
         return _activity(root, vault_settings)
+    if action in {"read_todo", "save_todo"}:
+        relative = vault_settings["todoFile"]
+        if not relative:
+            raise CompanionError("Choose a to-do note in Settings first.")
+        if request.get("path") != relative:
+            raise CompanionError("The configured to-do note changed. Reload it in Companion.")
+        if action == "read_todo":
+            return _todo_bridge(root, "read", relative)
+        return _todo_bridge(root, "save", relative, revision=request.get("revision"),
+                            text=request.get("text"))
     if action == "save_vault_settings":
         _save_vault_settings(state, root, request.get("settings"))
         if "reminders" in request:
