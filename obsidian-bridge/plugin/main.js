@@ -49,11 +49,20 @@ function ensureEditorsSynced(workspace, file, current) {
   }
 }
 
+async function ensureNoteSize(vault, file) {
+  const metadata = await vault.adapter.stat(file.path);
+  if (!metadata || metadata.type !== "file")
+    throw new BridgeError("The configured to-do note no longer exists.");
+  if (!Number.isSafeInteger(metadata.size) || metadata.size < 0 || metadata.size > MAX_NOTE_BYTES)
+    throw new BridgeError("The to-do note must be UTF-8 text no larger than 32 KiB.");
+}
+
 async function handleRequest(app, request) {
   if (!request || typeof request !== "object" || Array.isArray(request))
     throw new BridgeError("Invalid bridge request.");
   const vault = app.vault;
   const file = checkedFile(vault, request.path);
+  await ensureNoteSize(vault, file);
   if (request.action === "read") {
     const text = checkedText(await vault.read(file));
     ensureEditorsSynced(app.workspace, file, text);

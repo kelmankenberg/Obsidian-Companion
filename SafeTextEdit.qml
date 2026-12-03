@@ -17,15 +17,58 @@ TextEdit {
 
   textFormat: TextEdit.PlainText
   wrapMode: TextEdit.NoWrap
-  selectByMouse: true
+  selectByMouse: false
   activeFocusOnTab: true
   clip: true
 
   MouseArea {
     anchors.fill: parent
-    acceptedButtons: Qt.MiddleButton
-    onPressed: function(mouse) { mouse.accepted = true }
-    onReleased: function(mouse) { mouse.accepted = true }
+    // Keep every button sequence out of TextEdit's native selection-paste path.
+    acceptedButtons: Qt.AllButtons
+    preventStealing: !touchPress
+    cursorShape: Qt.IBeamCursor
+    property int anchor: 0
+    property bool selecting: false
+    property bool selectingWords: false
+    property int wordStart: 0
+    property int wordEnd: 0
+    property bool touchPress: false
+    onPressed: function(mouse) {
+      touchPress = mouse.source !== Qt.MouseEventNotSynthesized
+      if (mouse.button !== Qt.LeftButton) return
+      root.forceActiveFocus(Qt.MouseFocusReason)
+      var position = root.positionAt(mouse.x, mouse.y)
+      anchor = mouse.modifiers & Qt.ShiftModifier
+        ? (root.cursorPosition === root.selectionStart ? root.selectionEnd : root.selectionStart)
+        : position
+      root.select(anchor, position)
+      selecting = true
+      selectingWords = false
+    }
+    onPositionChanged: function(mouse) {
+      if (!selecting || !(pressedButtons & Qt.LeftButton)) return
+      var position = root.positionAt(mouse.x, mouse.y)
+      if (selectingWords) {
+        root.cursorPosition = position
+        root.selectWord()
+        root.select(position < wordStart ? wordEnd : wordStart,
+          position < wordStart ? root.selectionStart : root.selectionEnd)
+      } else {
+        root.select(anchor, position)
+      }
+    }
+    onDoubleClicked: function(mouse) {
+      if (mouse.button !== Qt.LeftButton) return
+      root.cursorPosition = root.positionAt(mouse.x, mouse.y)
+      root.selectWord()
+      wordStart = root.selectionStart
+      wordEnd = root.selectionEnd
+      selectingWords = true
+    }
+    onReleased: function(mouse) {
+      if (mouse.button === Qt.LeftButton) selecting = false
+    }
+    onCanceled: selecting = false
   }
 
   function requestPaste() {

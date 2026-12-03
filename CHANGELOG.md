@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.1 - 2026-12-03
+
+- Block native primary-selection paste, including mixed mouse-button sequences,
+  while preserving text selection and bounded keyboard paste.
+- Check To-do note sizes before Obsidian reads or processes them, retaining
+  post-read checks for concurrent changes.
+- Qualify Omarchy theme colors for Qt 6.12 compatibility.
+
 ## 0.5.0 - 2026-12-02
 
 - Add a per-vault To-do tab for previewing and editing a selected Markdown note,

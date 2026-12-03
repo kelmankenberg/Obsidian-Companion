@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Column {
@@ -75,7 +76,7 @@ Column {
       + (root.activeTag ? "tag " + root.activeTag : "")
       + (root.activeTag && root.activeFolder ? " · " : "")
       + (root.activeFolder ? "folder " + root.activeFolder : "")
-    color: Color.popups.text
+    color: Commons.Color.popups.text
     opacity: 0.75
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall

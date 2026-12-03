@@ -67,6 +67,10 @@ Only enable community plugins you trust: they run with your user permissions.
 Keep Obsidian open with that vault and bridge enabled while using To-do. Other
 Companion features do not require the bridge.
 
+When updating Companion, copy the bridge files again in each vault and reload
+the bridge by disabling and re-enabling it in Obsidian. Updating the Omarchy
+plugin alone does not update a vault's installed bridge.
+
 The widget defaults to the right side of the bar. Move it from **Settings →
 Panel → Bar position**, or with Omarchy's standard bar command:
 
@@ -271,11 +275,18 @@ the native clipboard-offer regression can also be run:
 
 ```sh
 build_dir=$(mktemp -d)
-c++ -std=c++17 tests/test_clipboard_offer.cpp -o "$build_dir/clipboard-offer-test" $(pkg-config --cflags --libs Qt6Quick Qt6Gui Qt6Qml)
+c++ -std=c++17 -fPIC tests/test_clipboard_offer.cpp -o "$build_dir/clipboard-offer-test" $(pkg-config --cflags --libs Qt6Quick Qt6Gui Qt6Qml Qt6Test)
 QT_QPA_PLATFORM=offscreen "$build_dir/clipboard-offer-test" "$PWD/SafeTextEdit.qml"
 rm "$build_dir/clipboard-offer-test"
 rmdir "$build_dir"
 ```
+
+For the primary-selection regression, run that binary on an isolated
+selection-capable display (X11 or Wayland) with `REQUIRE_PRIMARY_SELECTION=1`.
+It checks ordinary and mixed-button middle clicks against an instrumented
+clipboard offer. Offscreen Qt does not support primary selection and skips
+that part; keyboard paste and selection behavior are also covered by the QML
+tests.
 
 To try local changes, copy the plugin into
 `~/.config/omarchy/plugins/kel.obsidian-companion` and run

@@ -145,9 +145,8 @@ class SearchActionTests(unittest.TestCase):
             panel.write_text(
                 panel.read_text(encoding="utf-8").replace(
                     'import "Activity.js" as Activity',
-                    'import "." as Preview\nimport qs.Commons as Commons\nimport "Activity.js" as Activity',
-                ).replace("  KeyboardPanel {", "  Preview.KeyboardPanel {")
-                .replace("Color.", "Commons.Color."),
+                    'import "." as Preview\nimport "Activity.js" as Activity',
+                ).replace("  KeyboardPanel {", "  Preview.KeyboardPanel {"),
                 encoding="utf-8",
             )
             shutil.copyfile(root / "tests" / "fixtures" / "KeyboardPanel.qml", plugin / "KeyboardPanel.qml")

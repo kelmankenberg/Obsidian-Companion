@@ -111,6 +111,33 @@ class CompanionTests(unittest.TestCase):
                 self.run_action("read_todo", path="todo.md")
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_rejects_oversized_notes_before_loading(self):
+        note = self.root / "todo.md"
+        note.write_bytes(b"x" * (companion.MAX_TODO_BYTES + 1))
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(
+            self.root, runtime, {"BRIDGE_TEST_FORBID_NOTE_READ": "1"}
+        ):
+            for action, values in (("read", {}), ("save", {"revision": "0" * 64, "text": "draft"})):
+                with self.subTest(action=action), self.assertRaisesRegex(companion.CompanionError, "32 KiB"):
+                    companion._todo_bridge(self.root, action, "todo.md", **values)
+        self.assertEqual(note.stat().st_size, companion.MAX_TODO_BYTES + 1)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
+    def test_todo_bridge_accepts_note_at_byte_limit(self):
+        note = self.root / "todo.md"
+        text = "é" * (companion.MAX_TODO_BYTES // 2)
+        note.write_text(text, encoding="utf-8")
+        runtime = Path(self.temp.name) / "runtime"
+        runtime.mkdir(mode=0o700)
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(runtime)}), running_bridge(self.root, runtime):
+            loaded = companion._todo_bridge(self.root, "read", "todo.md")
+            self.assertEqual(loaded["text"], text)
+            companion._todo_bridge(self.root, "save", "todo.md", revision=loaded["revision"], text=text)
+        self.assertEqual(note.read_text(encoding="utf-8"), text)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the bridge fixture")
     def test_todo_bridge_checks_revision_inside_obsidian_process(self):
         note = self.root / "todo.md"
         note.write_text("original", encoding="utf-8")

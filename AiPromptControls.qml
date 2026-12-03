@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Column {
@@ -54,7 +55,7 @@ Column {
       text: root.selectedPath
         ? "Selected: " + root.selectedTitle
         : "Search or select a note to use AI."
-      color: Color.popups.text
+      color: Commons.Color.popups.text
       opacity: root.selectedPath ? 0.9 : 0.68
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -104,7 +105,7 @@ Column {
       width: parent.width
       textFormat: Text.PlainText
       text: "Copying puts the note and question on your clipboard. Other apps or clipboard managers may read or retain it. Paste it into your AI agent."
-      color: Color.popups.text
+      color: Commons.Color.popups.text
       opacity: 0.68
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall

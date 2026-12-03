@@ -1,7 +1,7 @@
 {
   "id": "obsidian-companion-bridge",
   "name": "Obsidian Companion Bridge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.5.0",
   "description": "Allows the local Obsidian Companion panel to read and save a to-do note through Obsidian.",
   "author": "kelmankenberg",

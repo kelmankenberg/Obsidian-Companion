@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -86,8 +87,8 @@ BarWidget {
       width: Math.max(Style.space(13), badgeLabel.implicitWidth + Style.space(4))
       height: Style.space(13)
       radius: height / 2
-      color: Color.urgent
-      border.color: Color.popups.background
+      color: Commons.Color.urgent
+      border.color: Commons.Color.popups.background
       border.width: 1
       Text {
         id: badgeLabel

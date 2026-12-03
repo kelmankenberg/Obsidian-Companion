@@ -107,6 +107,39 @@ Item {
       compare(pastes.count, 0)
     }
 
+    function test_mouse_selection_and_shift_click() {
+      input.text = "first second third"
+      var first = input.positionToRectangle(0)
+      var second = input.positionToRectangle(5)
+      mousePress(input, first.x + 1, first.y + first.height / 2)
+      mouseMove(input, second.x + 1, second.y + second.height / 2)
+      mouseRelease(input, second.x + 1, second.y + second.height / 2)
+      compare(input.selectedText, "first")
+      var third = input.positionToRectangle(12)
+      mouseClick(input, third.x + 1, third.y + third.height / 2, Qt.LeftButton, Qt.ShiftModifier)
+      compare(input.selectedText, "first second")
+    }
+
+    function test_double_click_selects_word() {
+      input.text = "first second third"
+      var word = input.positionToRectangle(8)
+      mouseDoubleClickSequence(input, word.x + 1, word.y + word.height / 2)
+      compare(input.selectedText, "second")
+    }
+
+    function test_mixed_button_sequence_does_not_edit() {
+      input.multiline = true
+      input.text = "unchanged"
+      mousePress(input, 20, 10, Qt.LeftButton)
+      mousePress(input, 20, 10, Qt.MiddleButton)
+      mouseRelease(input, 20, 10, Qt.LeftButton)
+      mouseRelease(input, 20, 10, Qt.MiddleButton)
+      compare(input.text, "unchanged")
+      compare(pastes.count, 0)
+      keyClick(Qt.Key_A)
+      verify(input.text.indexOf("a") >= 0)
+    }
+
     function test_long_field_keeps_cursor_visible() {
       input.text = "a".repeat(500)
       input.cursorPosition = input.length

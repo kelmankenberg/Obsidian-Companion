@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Activity.js" as Activity
 import "ResultText.js" as ResultText
@@ -968,7 +969,7 @@ Panel {
             Text {
               textFormat: Text.PlainText
               text: "Obsidian Companion" + (root.pluginVersion ? "  v" + root.pluginVersion : "")
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.subtitle
               font.bold: true
@@ -978,7 +979,7 @@ Panel {
               textFormat: Text.PlainText
               Layout.fillWidth: true
               text: root.selectedVault ? root.selectedVault.split("/").pop() : "Add a vault in Settings to get started"
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               opacity: 0.72
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.bodySmall
@@ -1045,7 +1046,7 @@ Panel {
           textFormat: Text.PlainText
           width: parent.width
           text: root.notice
-          color: Color.popups.text
+          color: Commons.Color.popups.text
           opacity: 0.78
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -1056,7 +1057,7 @@ Panel {
           visible: root.busy
           width: parent.width
           text: "Working…"
-          color: Color.popups.text
+          color: Commons.Color.popups.text
           opacity: 0.72
           font.family: root.bar ? root.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -1118,7 +1119,7 @@ Panel {
             visible: root.activeTab === "recent" && displayedNotes.count > 0
             width: parent.width
             text: displayedNotes.count + " recent notes"
-            color: Color.popups.text
+            color: Commons.Color.popups.text
             opacity: 0.72
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
@@ -1250,9 +1251,9 @@ Panel {
                   readonly property bool isSelected: (notesList.activeFocus && notesList.currentIndex === row.index)
                     || (root.activeTab !== "tasks" && root.selectedPath === row.path)
                   color: isSelected
-                    ? Style.selectionFillFor(Color.popups.text, Color.accent)
-                    : Color.popups.background
-                  border.color: isSelected ? Color.accent : Color.popups.border
+                    ? Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
+                    : Commons.Color.popups.background
+                  border.color: isSelected ? Commons.Color.accent : Commons.Color.popups.border
                   border.width: isSelected ? 2 : 1
 
                   RowLayout {
@@ -1268,7 +1269,7 @@ Panel {
                         Layout.fillWidth: true
                         textFormat: Text.PlainText
                         text: ResultText.primary(root.activeTab, row.title, row.taskText, row.path)
-                        color: Color.popups.text
+                        color: Commons.Color.popups.text
                         font.family: root.bar ? root.bar.fontFamily : Style.font.family
                         font.pixelSize: Style.font.body
                         font.bold: true
@@ -1283,7 +1284,7 @@ Panel {
                         text: root.activeTab === "tasks" && row.due
                           ? "Due " + row.due + " · " + row.path
                           : (row.preview || row.path)
-                        color: Color.popups.text
+                        color: Commons.Color.popups.text
                         opacity: 0.7
                         font.family: root.bar ? root.bar.fontFamily : Style.font.family
                         font.pixelSize: Style.font.bodySmall
@@ -1297,7 +1298,7 @@ Panel {
                       Layout.minimumWidth: 0
                       title: row.title
                       path: row.path
-                      foreground: Color.popups.text
+                      foreground: Commons.Color.popups.text
                       fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
                       titleSize: Style.font.body
                       pathSize: Style.font.bodySmall
@@ -1381,7 +1382,7 @@ Panel {
               ? "No pinned notes yet. Pin one from Search or Recent."
               : ((root.taskFilter.trim() || root.taskTerms.length || root.taskDueFilter !== "all")
                 ? "No open tasks match this filter." : "No open tasks found."))
-            color: Color.popups.text
+            color: Commons.Color.popups.text
             opacity: 0.7
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
@@ -1393,7 +1394,7 @@ Panel {
               && root.hasSearchInput()
             width: parent.width
             text: "No matching notes."
-            color: Color.popups.text
+            color: Commons.Color.popups.text
             opacity: 0.7
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
             font.pixelSize: Style.font.bodySmall
@@ -1479,7 +1480,7 @@ Panel {
               text: root.selectedPath
                 ? "Capture to selected note: " + root.selectedPath
                 : "Select a search result to capture to an existing note."
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               opacity: 0.72
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.bodySmall

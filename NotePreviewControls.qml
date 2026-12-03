@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Column {
@@ -31,7 +32,7 @@ Column {
       Layout.minimumWidth: 0
       textFormat: Text.PlainText
       text: "Selected: " + root.selectedTitle
-      color: Color.popups.text
+      color: Commons.Color.popups.text
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
       elide: Text.ElideRight
@@ -74,7 +75,7 @@ Column {
       text: root.previewState === "loading" ? "Loading preview…"
         : root.previewState === "error" ? "Could not load preview."
         : root.previewText || "This note is empty."
-      color: Color.popups.text
+      color: Commons.Color.popups.text
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap
@@ -87,7 +88,7 @@ Column {
     width: parent.width
     textFormat: Text.PlainText
     text: "Preview truncated. Open the note to see the rest."
-    color: Color.popups.text
+    color: Commons.Color.popups.text
     opacity: 0.7
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall

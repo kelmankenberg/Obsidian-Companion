@@ -25,13 +25,23 @@ const Bridge = require(bridgeFile);
 let editorText = null;
 let editorPath = "";
 const vault = {
-  adapter: { getBasePath: () => root },
+  adapter: {
+    getBasePath: () => root,
+    async stat(relative) {
+      const metadata = fs.statSync(path.join(root, relative));
+      return { type: metadata.isFile() ? "file" : "folder", size: metadata.size };
+    }
+  },
   getAbstractFileByPath(relative) {
     try { return fs.statSync(path.join(root, relative)).isFile() ? new TFile(relative) : null; }
     catch (error) { if (error.code === "ENOENT") return null; throw error; }
   },
-  async read(file) { return fs.readFileSync(path.join(root, file.path), "utf8"); },
+  async read(file) {
+    if (process.env.BRIDGE_TEST_FORBID_NOTE_READ) throw new Error("Unexpected note read");
+    return fs.readFileSync(path.join(root, file.path), "utf8");
+  },
   async process(file, fn) {
+    if (process.env.BRIDGE_TEST_FORBID_NOTE_READ) throw new Error("Unexpected note process");
     const target = path.join(root, file.path);
     if (process.env.BRIDGE_TEST_UNSAVED_EDITOR) {
       editorPath = file.path;

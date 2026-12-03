@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Feedback.js" as Feedback
 
@@ -141,7 +142,7 @@ Item {
   }
 
   component Caption: Text {
-    color: Color.popups.text
+    color: Commons.Color.popups.text
     opacity: 0.72
     font.family: settings.fontFamily
     font.pixelSize: Style.font.caption
@@ -150,7 +151,7 @@ Item {
 
   component Hint: Text {
     textFormat: Text.PlainText
-    color: Color.popups.text
+    color: Commons.Color.popups.text
     opacity: 0.62
     font.family: settings.fontFamily
     font.pixelSize: Style.font.bodySmall
@@ -193,7 +194,7 @@ Item {
     Text {
       Layout.fillWidth: true
       text: "Settings"
-      color: Color.popups.text
+      color: Commons.Color.popups.text
       font.family: settings.fontFamily
       font.pixelSize: Style.font.title
       font.bold: true
@@ -279,7 +280,7 @@ Item {
               textFormat: Text.PlainText
               text: vaultRow.modelData.name + (vaultRow.current ? "  · current" : "")
                 + (vaultRow.modelData.custom ? "  · added" : "")
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: settings.fontFamily
               font.pixelSize: Style.font.body
               font.bold: vaultRow.current
@@ -670,7 +671,7 @@ Item {
               Layout.fillWidth: true
               textFormat: Text.PlainText
               text: presetRow.modelData
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: settings.fontFamily
               font.pixelSize: Style.font.bodySmall
               wrapMode: Text.Wrap
