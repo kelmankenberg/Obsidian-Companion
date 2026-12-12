@@ -320,7 +320,9 @@ def _daily_file(root: Path, create: bool, vault_settings: dict[str, Any] | None 
                     )
             return content or f"# {dt.date.today().isoformat()}\n"
 
-        _write_capture_note(root, relative.as_posix(), capture_line, create=True, initial_content=initial_content)
+        _write_capture_note(root, relative.as_posix(), capture_line, create=True, initial_content=initial_content,
+                            excluded=(vault_settings or {}).get("excludedFolders", []) if capture_line is not None else (),
+                            reject_hidden_folders=capture_line is not None)
     return path
 
 
@@ -432,7 +434,8 @@ def _capture(root: Path, state: dict[str, Any], request: dict[str, Any]) -> dict
         folder = Path(str(request.get("folder") or settings["captureFolder"]))
         relative = folder / f"{dt.date.today().isoformat()}.md"
         _write_capture_note(root, relative.as_posix(), line, create=True,
-                            initial_content=lambda: f"# {relative.stem}\n\n")
+                            initial_content=lambda: f"# {relative.stem}\n\n",
+                            excluded=settings["excludedFolders"], reject_hidden_folders=True)
         path = root / relative
     return {"ok": True, "message": f"Captured to {path.relative_to(root).as_posix()}."}
 

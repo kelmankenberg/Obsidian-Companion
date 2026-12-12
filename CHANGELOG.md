@@ -1,10 +1,21 @@
 # Changelog
 
+## 0.5.3 - 2026-12-12
+
+- Reject hard-linked capture notes and use the same no-follow boundary when
+  creating or opening today's daily note.
+- Keep newly created capture initialization and appending on the validated file
+  descriptor, and add path-swap and parent-link regression tests.
+
 ## 0.5.2 - 2026-12-12
 
-- Protect daily and Inbox capture from symlinked destination files and folders,
-  special files, and hard-linked notes using descriptor-based no-follow opens.
-- Apply the same safe file boundary when creating or opening today's daily note.
+- Securely append or create daily and folder capture notes without following
+  links at the final filename; reject symlinks and non-regular files.
+- Validate the full final in-vault `.md` path, create parent directories without
+  following links, and preserve existing-note append boundaries.
+- Add regressions for existing and dangling symlinks at final capture filenames.
+- Block dirty To-do drafts from switching notes, retain the original draft, and
+  avoid clearing it when a file change is attempted; add panel regressions.
 
 ## 0.5.1 - 2026-12-03
 
