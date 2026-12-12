@@ -525,6 +525,43 @@ class CompanionTests(unittest.TestCase):
         self.assertEqual((self.root / "real.md").read_text(encoding="utf-8"), "Real")
         self.assertFalse((self.root / "missing.md").exists())
 
+    def test_daily_and_folder_capture_reject_final_symlink_without_touching_target(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("Outside", encoding="utf-8")
+        today = dt.date.today().isoformat()
+
+        folder = self.root / "Inbox"
+        folder.mkdir()
+        (folder / f"{today}.md").symlink_to(outside)
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("capture", destination="inbox", folder="Inbox", text="Must not write")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "Outside")
+        (folder / f"{today}.md").unlink()
+
+        (self.root / ".obsidian").mkdir(exist_ok=True)
+        (self.root / ".obsidian" / "daily-notes.json").write_text(
+            json.dumps({"folder": "Journal", "format": "YYYY-MM-DD", "template": ""}),
+            encoding="utf-8",
+        )
+        journal = self.root / "Journal"
+        journal.mkdir()
+        (journal / f"{today}.md").symlink_to(outside)
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("capture", destination="daily", text="Must not write")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "Outside")
+
+    def test_daily_and_folder_capture_reject_dangling_final_symlink(self):
+        outside = Path(self.temp.name) / "outside-directory" / "missing.md"
+        outside.parent.mkdir()
+        today = dt.date.today().isoformat()
+
+        folder = self.root / "Inbox"
+        folder.mkdir()
+        (folder / f"{today}.md").symlink_to(outside)
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("capture", destination="inbox", folder="Inbox", text="Must not write")
+        self.assertFalse(outside.exists())
+
     def test_selected_note_cannot_be_a_default_capture_destination(self):
         with self.assertRaises(companion.CompanionError):
             self.run_action("save_vault_settings", settings={"captureTarget": "note"})

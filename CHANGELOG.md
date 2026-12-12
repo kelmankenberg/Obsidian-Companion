@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 - 2026-12-12
+
+- Securely append or create daily and folder capture notes without following
+  links at the final filename; reject symlinks and non-regular files.
+- Validate the full final in-vault `.md` path, create parent directories without
+  following links, and preserve existing-note append boundaries.
+- Add regressions for existing and dangling symlinks at final capture filenames.
+
 ## 0.5.1 - 2026-12-03
 
 - Block native primary-selection paste, including mixed mouse-button sequences,

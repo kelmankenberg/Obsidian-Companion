@@ -334,6 +334,74 @@ def _render_template(content: str, date: dt.date, title: str = "") -> str:
     return re.sub(r"\{\{(date:[^}]+|title)\}\}", replace, content)
 
 
+def _mkdirs_nofollow(root: Path, parts: tuple[str, ...]) -> None:
+    directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts:
+            try:
+                os.mkdir(part, 0o777, dir_fd=directory_fd)
+            except FileExistsError:
+                pass
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory_fd)
+            os.close(directory_fd)
+            directory_fd = next_fd
+    finally:
+        os.close(directory_fd)
+
+
+def _append_capture_note(
+    root: Path,
+    value: Any,
+    line: str,
+    excluded: list[str],
+    *,
+    initial_content: str = "",
+) -> Path:
+    if not isinstance(value, str) or not value or "\0" in value:
+        raise CompanionError("Choose an available Markdown note inside the selected vault.")
+    relative = Path(value)
+    relative_posix = relative.as_posix()
+    if (relative.is_absolute() or not relative.parts or ".." in relative.parts
+            or relative.suffix.lower() != ".md"
+            or any(part in SKIP_DIRS for part in relative.parts)
+            or any(part.startswith(".") for part in relative.parts[:-1])
+            or _is_excluded(relative_posix, excluded)):
+        raise CompanionError("Choose an available Markdown note inside the selected vault.")
+
+    directory_fd = None
+    note_fd = None
+    try:
+        _mkdirs_nofollow(root, relative.parts[:-1])
+        directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        for part in relative.parts[:-1]:
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory_fd)
+            os.close(directory_fd)
+            directory_fd = next_fd
+        flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        note_fd = os.open(relative.name, flags, 0o666, dir_fd=directory_fd)
+        info = os.fstat(note_fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise CompanionError("The selected note is not a regular file.")
+        if info.st_size > 0:
+            needs_newline = os.pread(note_fd, 1, info.st_size - 1) != b"\n"
+            prefix = ""
+        else:
+            needs_newline = False
+            prefix = initial_content
+        payload = (prefix + ("\n" if needs_newline else "") + line + "\n").encode("utf-8")
+        with os.fdopen(note_fd, "ab") as note:
+            note_fd = None
+            note.write(payload)
+    except OSError as error:
+        raise CompanionError(f"Could not append to the selected note: {error.strerror}.") from error
+    finally:
+        if note_fd is not None:
+            os.close(note_fd)
+        if directory_fd is not None:
+            os.close(directory_fd)
+    return relative
+
+
 def _append_existing_note(root: Path, value: Any, line: str, excluded: list[str]) -> Path:
     if not isinstance(value, str) or not value or "\0" in value:
         raise CompanionError("Select an existing note for capture.")
@@ -393,16 +461,34 @@ def _capture(root: Path, state: dict[str, Any], request: dict[str, Any]) -> dict
         relative = _append_existing_note(root, request.get("path"), line, settings["excludedFolders"])
         return {"ok": True, "message": f"Captured to {relative.as_posix()}."}
     if destination == "daily":
-        path = _daily_file(root, create=True, vault_settings=settings)
+        path = _daily_file(root, create=False, vault_settings=settings)
+        relative = path.relative_to(root)
+        config = _daily_config(root, settings)
+        initial_content = ""
+        if config["template"]:
+            template_path = _relative_path(root, config["template"])
+            template_file = root / template_path
+            if template_file.is_file():
+                initial_content = _render_template(
+                    _read_note(template_file), dt.date.today(), path.stem
+                )
+        if not initial_content:
+            initial_content = f"# {dt.date.today().isoformat()}\n"
+        if initial_content and not initial_content.endswith("\n"):
+            initial_content += "\n"
     else:
-        folder = _relative_path(root, str(request.get("folder") or settings["captureFolder"]))
-        path = root / folder / f"{dt.date.today().isoformat()}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            path.write_text(f"# {path.stem}\n\n", encoding="utf-8")
-    with path.open("a", encoding="utf-8") as note:
-        note.write(line + "\n")
-    return {"ok": True, "message": f"Captured to {path.relative_to(root).as_posix()}."}
+        folder = str(request.get("folder") or settings["captureFolder"])
+        filename = f"{dt.date.today().isoformat()}.md"
+        relative = Path(folder) / filename
+        initial_content = f"# {Path(filename).stem}\n\n"
+    relative = _append_capture_note(
+        root,
+        relative.as_posix(),
+        line,
+        settings["excludedFolders"],
+        initial_content=initial_content,
+    )
+    return {"ok": True, "message": f"Captured to {relative.as_posix()}."}
 
 
 def _request_terms(request: dict[str, Any], text_key: str) -> list[str]:
