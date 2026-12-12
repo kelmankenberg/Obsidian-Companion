@@ -383,6 +383,17 @@ Panel {
       errorMessage = "Save or reload the unsaved to-do draft before changing vaults."
       return
     }
+    if (todoDirty && action === "save_vault_settings") {
+      var settingsPayload = payload || ({})
+      var settingsChange = settingsPayload.settings || ({})
+      var currentTodoFile = vaultSettings.todoFile || ""
+      var requestedTodoFile = typeof settingsChange.todoFile === "undefined"
+        ? currentTodoFile : (settingsChange.todoFile || "")
+      if (requestedTodoFile !== currentTodoFile) {
+        errorMessage = "Save or reload the unsaved to-do draft before choosing another note."
+        return
+      }
+    }
     if (busy) {
       queuedAction = action
       queuedPayload = payload || ({})
@@ -435,7 +446,10 @@ Panel {
       var previousChanges = vaultSettings.badgeChanges !== false
       var previousTodoFile = vaultSettings.todoFile || ""
       applySettings(response)
-      if (previousTodoFile !== (vaultSettings.todoFile || "")) clearTodo()
+      if (previousTodoFile !== (vaultSettings.todoFile || "")) {
+        if (todoDirty) errorMessage = "Save or reload the unsaved to-do draft before choosing another note."
+        else clearTodo()
+      }
       if (previousExclusions !== JSON.stringify(vaultSettings.excludedFolders || [])
           || previousChanges !== (vaultSettings.badgeChanges !== false))
         activityBaseline = null

@@ -88,6 +88,16 @@ ShellRoot {
             console.error("Could not save to-do draft: " + panel.errorMessage)
             Qt.exit(1); return
           }
+          panel.todoDraft = panel.todoDraft + "Unsaved draft\n"
+          var draftBeforeFileSwitch = panel.todoDraft
+          panel.request("save_vault_settings", {
+            vault: panel.selectedVault, settings: { todoFile: "other.md" }
+          })
+          if (panel.busy) { console.error("A dirty draft must block a file switch"); Qt.exit(1); return }
+          if (panel.vaultSettings.todoFile !== "todo.md") { console.error("Dirty draft lost its original note"); Qt.exit(1); return }
+          if (panel.todoDraft !== draftBeforeFileSwitch) { console.error("Dirty draft was changed"); Qt.exit(1); return }
+          if (panel.todoDirty !== true) { console.error("Dirty draft was discarded"); Qt.exit(1); return }
+          if (panel.errorMessage.indexOf("Save or reload") < 0) { console.error("Missing dirty-draft guidance"); Qt.exit(1); return }
           console.log("To-do panel integration passed")
           Qt.quit()
         }

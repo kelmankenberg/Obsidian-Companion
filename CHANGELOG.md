@@ -7,6 +7,8 @@
 - Validate the full final in-vault `.md` path, create parent directories without
   following links, and preserve existing-note append boundaries.
 - Add regressions for existing and dangling symlinks at final capture filenames.
+- Block dirty To-do drafts from switching notes, retain the original draft, and
+  avoid clearing it when a file change is attempted; add panel regressions.
 
 ## 0.5.1 - 2026-12-03
 
