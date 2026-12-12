@@ -408,6 +408,105 @@ class CompanionTests(unittest.TestCase):
         capture = self.root / "Inbox" / f"{dt.date.today().isoformat()}.md"
         self.assertIn("- Remember this", capture.read_text(encoding="utf-8"))
 
+    def test_dated_capture_rejects_unsafe_final_files(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("Outside", encoding="utf-8")
+        inside = self.root / "other.md"
+        inside.write_text("Inside", encoding="utf-8")
+        for destination in ("daily", "inbox"):
+            folder = self.root / ("Journal" if destination == "daily" else "Inbox")
+            folder.mkdir(exist_ok=True)
+            self.run_action("save_vault_settings", settings={"dailyOverride": True, "dailyFolder": "Journal"})
+            target = folder / f"{dt.date.today().isoformat()}.md"
+            for kind in ("outside", "inside", "dangling", "hardlink", "fifo"):
+                with self.subTest(destination=destination, kind=kind):
+                    if kind == "fifo":
+                        os.mkfifo(target)
+                    elif kind == "hardlink":
+                        os.link(outside, target)
+                    else:
+                        target.symlink_to({"outside": outside, "inside": inside,
+                                           "dangling": outside.parent / "missing.md"}[kind])
+                    try:
+                        with self.assertRaises(companion.CompanionError):
+                            self.run_action("capture", destination=destination, text="Must not write")
+                    finally:
+                        target.unlink()
+                    self.assertEqual(outside.read_text(encoding="utf-8"), "Outside")
+                    self.assertEqual(inside.read_text(encoding="utf-8"), "Inside")
+                    self.assertFalse((outside.parent / "missing.md").exists())
+
+    def test_dated_capture_rejects_symlinked_parent(self):
+        outside = Path(self.temp.name) / "outside"
+        outside.mkdir()
+        self.run_action("save_vault_settings", settings={"dailyOverride": True, "dailyFolder": "linked"})
+        (self.root / "linked").symlink_to(outside, target_is_directory=True)
+        for destination in ("daily", "inbox"):
+            with self.subTest(destination=destination), self.assertRaises(companion.CompanionError):
+                self.run_action("capture", destination=destination, folder="linked", text="Must not write")
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_dated_capture_creates_and_appends_with_newline_boundaries(self):
+        self.run_action("save_vault_settings", settings={"dailyOverride": True, "dailyFolder": "Journal"})
+        for destination, folder in (("daily", "Journal"), ("inbox", "Inbox")):
+            with self.subTest(destination=destination):
+                self.run_action("capture", destination=destination, text="First")
+                note = self.root / folder / f"{dt.date.today().isoformat()}.md"
+                self.assertIn("- First\n", note.read_text(encoding="utf-8"))
+                note.write_text("Existing without newline", encoding="utf-8")
+                self.run_action("capture", destination=destination, text="Second")
+                self.assertEqual(note.read_text(encoding="utf-8"), "Existing without newline\n- Second\n")
+
+    def test_daily_capture_uses_template_only_when_creating_note(self):
+        (self.root / ".obsidian" / "daily-notes.json").write_text(
+            json.dumps({"folder": "Journal", "template": "Templates/Daily.md"}), encoding="utf-8"
+        )
+        (self.root / "Templates").mkdir()
+        template = self.root / "Templates" / "Daily.md"
+        template.write_text("# {{title}}\nTemplate text", encoding="utf-8")
+        self.run_action("capture", destination="daily", text="First")
+        note = self.root / "Journal" / f"{dt.date.today().isoformat()}.md"
+        self.assertEqual(note.read_text(encoding="utf-8"),
+                         f"# {dt.date.today().isoformat()}\nTemplate text\n- First\n")
+        template.unlink()
+        self.run_action("capture", destination="daily", text="Second")
+        self.assertTrue(note.read_text(encoding="utf-8").endswith("- First\n- Second\n"))
+
+    def test_daily_open_rejects_symlinked_final_file(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("Outside", encoding="utf-8")
+        (self.root / f"{dt.date.today().isoformat()}.md").symlink_to(outside)
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("daily")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "Outside")
+
+    def test_dated_capture_rejects_final_path_swapped_before_open(self):
+        outside = Path(self.temp.name) / "outside.md"
+        outside.write_text("Outside", encoding="utf-8")
+        self.run_action("save_vault_settings", settings={"dailyOverride": True, "dailyFolder": "Journal"})
+        real_open = os.open
+        for destination, folder in (("daily", "Journal"), ("inbox", "Inbox")):
+            with self.subTest(destination=destination):
+                directory = self.root / folder
+                directory.mkdir(exist_ok=True)
+                target = directory / f"{dt.date.today().isoformat()}.md"
+                target.write_text("Original", encoding="utf-8")
+                swapped = False
+
+                def swap_on_open(path, flags, *args, **kwargs):
+                    nonlocal swapped
+                    if path == target.name and flags & os.O_CREAT and not swapped:
+                        target.unlink()
+                        target.symlink_to(outside)
+                        swapped = True
+                    return real_open(path, flags, *args, **kwargs)
+
+                with patch.object(companion.os, "open", side_effect=swap_on_open):
+                    with self.assertRaises(companion.CompanionError):
+                        self.run_action("capture", destination=destination, text="Must not write")
+                self.assertTrue(swapped)
+                self.assertEqual(outside.read_text(encoding="utf-8"), "Outside")
+
     def test_open_vault_uses_obsidian_id_for_selected_path(self):
         other = Path(self.temp.name) / "Other" / self.root.name
         other.mkdir(parents=True)
@@ -511,13 +610,14 @@ class CompanionTests(unittest.TestCase):
         (self.root / "text.txt").write_text("Text", encoding="utf-8")
         (self.root / "file-link.md").symlink_to(outside)
         (self.root / "internal-link.md").symlink_to(self.root / "real.md")
+        os.link(outside, self.root / "hardlink.md")
         (self.root / "directory-link").symlink_to(Path(self.temp.name), target_is_directory=True)
         (self.root / "Archive").mkdir()
         (self.root / "Archive" / "hidden.md").write_text("Hidden", encoding="utf-8")
         os.mkfifo(self.root / "pipe.md")
         self.run_action("save_vault_settings", settings={"excludedFolders": ["Archive"]})
         for target in (None, "", "missing.md", "../outside.md", str(outside), "text.txt",
-                       ".obsidian/private.md", "file-link.md", "internal-link.md",
+                       ".obsidian/private.md", "file-link.md", "internal-link.md", "hardlink.md",
                        "directory-link/outside.md", "Archive/hidden.md", "pipe.md"):
             with self.subTest(target=target), self.assertRaises(companion.CompanionError):
                 self.run_action("capture", destination="note", path=target, text="Must not write")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 - 2026-12-12
+
+- Protect daily and Inbox capture from symlinked destination files and folders,
+  special files, and hard-linked notes using descriptor-based no-follow opens.
+- Apply the same safe file boundary when creating or opening today's daily note.
+
 ## 0.5.1 - 2026-12-03
 
 - Block native primary-selection paste, including mixed mouse-button sequences,

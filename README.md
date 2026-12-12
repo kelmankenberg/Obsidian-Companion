@@ -131,6 +131,10 @@ appended to the end of that Markdown note using the configured capture format.
 The Inbox and Daily buttons and Enter's configured default still work as
 before. New notes are created in the folder you enter (default from Settings)
 and can start from any template in the vault's configured templates folder.
+Capture destinations and daily notes cannot use symbolic links, special files,
+or files with multiple hard links; directory paths are opened without following
+symbolic links. Independent writers or sync tools can still modify notes
+concurrently.
 
 Select a note in Search, Recent, or Pinned and choose **Preview** to read up to
 4,000 characters of its raw Markdown as plain text. Choose **Copy link** to
