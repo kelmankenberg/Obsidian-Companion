@@ -446,6 +446,18 @@ class CompanionTests(unittest.TestCase):
                 self.run_action("capture", destination=destination, folder="linked", text="Must not write")
         self.assertEqual(list(outside.iterdir()), [])
 
+    def test_daily_capture_with_md_format_rejects_in_vault_symlink(self):
+        (self.root / ".obsidian" / "daily-notes.json").write_text(
+            json.dumps({"folder": "Journal", "format": "YYYY-MM-DD.md"}), encoding="utf-8"
+        )
+        (self.root / "Journal").mkdir()
+        other = self.root / "other.md"
+        other.write_text("Other note", encoding="utf-8")
+        (self.root / "Journal" / f"{dt.date.today().isoformat()}.md").symlink_to(other)
+        with self.assertRaises(companion.CompanionError):
+            self.run_action("capture", destination="daily", text="Must not write")
+        self.assertEqual(other.read_text(encoding="utf-8"), "Other note")
+
     def test_dated_capture_respects_excluded_folders(self):
         self.run_action("save_vault_settings", settings={
             "dailyOverride": True, "dailyFolder": "Private", "excludedFolders": ["Private"],

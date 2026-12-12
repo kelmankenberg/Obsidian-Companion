@@ -5,7 +5,7 @@
 - Reject hard-linked capture notes and use the same no-follow boundary when
   creating or opening today's daily note.
 - Keep newly created capture initialization and appending on the validated file
-  descriptor, and add path-swap and parent-link regression tests.
+  descriptor. Test path swaps, parent links, and daily formats ending in `.md`.
 
 ## 0.5.2 - 2026-12-12
 
